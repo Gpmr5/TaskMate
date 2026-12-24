@@ -1,10 +1,10 @@
 from database.connection import getConnection
+from datetime import datetime
 
 
 class TaskRepository:
 
     def createTask(self, title, description="", due_date=None):
-
         connection = getConnection()
 
         try:
@@ -12,11 +12,7 @@ class TaskRepository:
 
             cursor.execute(
                 """
-                INSERT INTO tasks (
-                    title,
-                    description,
-                    due_date
-                )
+                INSERT INTO tasks (title, description, due_date)
                 VALUES (?, ?, ?)
                 """,
                 (title, description, due_date)
@@ -34,62 +30,51 @@ class TaskRepository:
 
         finally:
             connection.close()
-
     def getTasks(self):
-
         connection = getConnection()
 
         try:
             cursor = connection.cursor()
 
             cursor.execute(
-                """
-                SELECT
-                    id,
-                    title,
-                    description,
-                    status,
-                    due_date,
-                    created_at,
-                    updated_at
-                FROM tasks
-                ORDER BY id
-                """
-            )
+    """
+    SELECT
+        id, title, description, status,
+        due_date, created_at, updated_at,
+        scheduled_at, schedule_executed
+    FROM tasks
+    ORDER BY id
+    """
+)
 
             return cursor.fetchall()
 
         finally:
             connection.close()
-
     def getTaskById(self, task_id):
-
         connection = getConnection()
 
         try:
             cursor = connection.cursor()
 
             cursor.execute(
-                """
-                SELECT
-                    id,
-                    title,
-                    description,
-                    status,
-                    due_date,
-                    created_at,
-                    updated_at
-                FROM tasks
-                WHERE id = ?
-                """,
-                (task_id,)
-            )
+    """
+    SELECT
+        id, title, description, status,
+        due_date, created_at, updated_at,
+        scheduled_at, schedule_executed
+    FROM tasks
+    WHERE id = ?
+    """,
+    (task_id,)
+)
+
+
 
             return cursor.fetchone()
 
         finally:
             connection.close()
-
     def getOverdueTasks(self):
 
         connection = getConnection()
@@ -120,15 +105,7 @@ class TaskRepository:
         finally:
             connection.close()
 
-    def updateTask(
-        self,
-        task_id,
-        title,
-        description,
-        due_date=None,
-        clear_due_date=False
-    ):
-
+    def updateTask(self, task_id, title, description):
         connection = getConnection()
 
         try:
@@ -137,29 +114,10 @@ class TaskRepository:
             cursor.execute(
                 """
                 UPDATE tasks
-
-                SET
-                    title = ?,
-                    description = ?,
-
-                    due_date = CASE
-                        WHEN ? = 1 THEN NULL
-                        WHEN ? IS NOT NULL THEN ?
-                        ELSE due_date
-                    END,
-
-                    updated_at = datetime('now')
-
+                SET title = ?, description = ?, updated_at = datetime('now')
                 WHERE id = ?
                 """,
-                (
-                    title,
-                    description,
-                    int(clear_due_date),
-                    due_date,
-                    due_date,
-                    task_id
-                )
+                (title, description, task_id)
             )
 
             updated = cursor.rowcount > 0
@@ -232,6 +190,162 @@ class TaskRepository:
         except Exception:
             connection.rollback()
             raise
+
+        finally:
+            connection.close()
+            
+    def updateTaskDueDate(self, task_id, due_date):
+        connection = getConnection()
+
+        try:
+            cursor = connection.cursor()
+
+            cursor.execute(
+                """
+                UPDATE tasks
+                SET due_date = ?, updated_at = datetime('now')
+                WHERE id = ?
+                """,
+                (due_date, task_id)
+            )
+
+            updated = cursor.rowcount > 0
+
+            connection.commit()
+
+            return updated
+
+        except Exception:
+            connection.rollback()
+            raise
+
+        finally:
+            connection.close()
+            
+    def updateTaskSchedule(self, task_id, scheduled_at):
+        connection = getConnection()
+
+        try:
+            cursor = connection.cursor()
+
+            cursor.execute(
+                """
+                UPDATE tasks
+                SET scheduled_at = ?,
+                    schedule_executed = 0,
+                    updated_at = datetime('now')
+                WHERE id = ?
+                """,
+                (scheduled_at, task_id)
+            )
+
+            updated = cursor.rowcount > 0
+            connection.commit()
+
+            return updated
+
+        except Exception:
+            connection.rollback()
+            raise
+
+        finally:
+            connection.close()
+            
+    def getDueScheduledTasks(self):
+        connection = getConnection()
+
+        try:
+            cursor = connection.cursor()
+
+            now = datetime.now().strftime("%Y-%m-%d %H:%M")
+
+            cursor.execute(
+                """
+                SELECT
+                    id,
+                    title,
+                    description,
+                    status,
+                    due_date,
+                    created_at,
+                    updated_at,
+                    scheduled_at,
+                    schedule_executed
+                FROM tasks
+                WHERE scheduled_at IS NOT NULL
+                AND scheduled_at <= ?
+                AND status = 'pending'
+                AND schedule_executed = 0
+                ORDER BY scheduled_at ASC
+                """,
+                (now,)
+            )
+
+            return cursor.fetchall()
+
+        finally:
+            connection.close()
+            
+    def markScheduleExecuted(self, task_id):
+        connection = getConnection()
+
+        try:
+            cursor = connection.cursor()
+
+            now = datetime.now().strftime("%Y-%m-%d %H:%M")
+
+            cursor.execute(
+                """
+                UPDATE tasks
+                SET schedule_executed = 1,
+                    updated_at = datetime('now')
+                WHERE id = ?
+                AND schedule_executed = 0
+                AND status = 'pending'
+                AND scheduled_at IS NOT NULL
+                AND scheduled_at <= ?;
+                """,
+                (task_id, now)
+            )
+
+            updated = cursor.rowcount == 1
+
+            connection.commit()
+
+            return updated
+
+        except Exception:
+            connection.rollback()
+            raise
+
+        finally:
+            connection.close()
+            
+    def getExecutedScheduledTasks(self):
+        connection = getConnection()
+
+        try:
+            cursor = connection.cursor()
+
+            cursor.execute(
+                """
+                SELECT
+                    id,
+                    title,
+                    description,
+                    status,
+                    due_date,
+                    created_at,
+                    updated_at,
+                    scheduled_at,
+                    schedule_executed
+                FROM tasks
+                WHERE schedule_executed = 1
+                ORDER BY scheduled_at DESC
+                """
+            )
+
+            return cursor.fetchall()
 
         finally:
             connection.close()

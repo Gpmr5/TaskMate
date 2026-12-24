@@ -1,11 +1,14 @@
 from models.task import Task
 from repositories.task_repository import TaskRepository
-
+from datetime import date
+from utils.date_utils import parseDate
 from utils.date_utils import (
     parseDate,
     formatDate
 )
-
+from datetime import datetime
+from utils.date_utils import parseDateTime
+from models.task import Task
 
 class TaskService:
 
@@ -34,16 +37,20 @@ class TaskService:
 
         return formatDate(due_date)
 
-    def addTask(
-        self,
-        title,
-        description="",
-        due_date=None
-    ):
+    def addTask(self, title, description="", due_date=None):
+        title = title.strip()
 
-        title = self._validateTitle(title)
+        if not title:
+            raise ValueError("Task title cannot be empty")
 
-        due_date = self._normalizeDueDate(due_date)
+        if due_date is not None:
+            if isinstance(due_date, str):
+                due_date = parseDate(due_date)
+
+            if not isinstance(due_date, date):
+                raise TypeError("Due date must be a date or YYYY-MM-DD string")
+
+            due_date = due_date.isoformat()
 
         task_id = self.repository.createTask(
             title,
@@ -78,25 +85,46 @@ class TaskService:
         return Task.fromRow(row)
 
     def updateTask(
-        self,
-        task_id,
-        title,
-        description,
-        due_date=None,
-        clear_due_date=False
-    ):
-
+    self,
+    task_id,
+    title,
+    description,
+    due_date=None,
+    clear_due_date=False
+):
         title = self._validateTitle(title)
 
-        due_date = self._normalizeDueDate(due_date)
+        if due_date is not None:
+            if isinstance(due_date, str):
+                due_date = parseDate(due_date)
 
-        return self.repository.updateTask(
+            if not isinstance(due_date, date):
+                raise TypeError(
+                    "Due date must be a date or YYYY-MM-DD string"
+                )
+
+        updated = self.repository.updateTask(
             task_id,
             title,
-            description,
-            due_date,
-            clear_due_date
+            description
         )
+
+        if not updated:
+            return False
+
+        if clear_due_date:
+            self.repository.updateTaskDueDate(
+                task_id,
+                None
+            )
+
+        elif due_date is not None:
+            self.repository.updateTaskDueDate(
+                task_id,
+                due_date.isoformat()
+            )
+
+        return True
 
     def deleteTask(self, task_id):
 
@@ -115,3 +143,150 @@ class TaskService:
             task_id,
             "pending"
         )
+        
+    def setTaskDeadline(self, task_id, due_date):
+        if isinstance(due_date, str):
+            due_date = parseDate(due_date)
+
+        if not isinstance(due_date, date):
+            raise TypeError(
+                "Deadline must be a date or YYYY-MM-DD string"
+            )
+
+        return self.repository.updateTaskDueDate(
+            task_id,
+            due_date.isoformat()
+        )
+        
+    def clearTaskDeadline(self, task_id):
+        return self.repository.updateTaskDueDate(
+            task_id,
+            None
+        )
+    
+    def getOverdueTasks(self):
+        tasks = self.listTasks()
+
+        return [
+            task for task in tasks
+            if task.isOverdue()
+        ]
+        
+    def getTodayTasks(self):
+        tasks = self.listTasks()
+
+        return [
+            task for task in tasks
+            if task.getDeadlineStatus() == "today"
+        ]
+        
+    def getUpcomingTasks(self):
+        tasks = self.listTasks()
+
+        return [
+            task for task in tasks
+            if task.getDeadlineStatus() == "upcoming"
+        ]
+        
+    def getNoDeadlineTasks(self):
+        tasks = self.listTasks()
+
+        return [
+            task for task in tasks
+            if task.due_date is None
+        ]
+        
+    def getCompletedTasks(self):
+        tasks = self.listTasks()
+
+        return [
+            task for task in tasks
+            if task.status == "completed"
+        ]
+        
+    def getPendingTasks(self):
+        tasks = self.listTasks()
+
+        return [
+            task for task in tasks
+            if task.status == "pending"
+        ]
+
+    def scheduleTask(self, task_id, scheduled_at):
+        if isinstance(scheduled_at, str):
+            scheduled_at = parseDateTime(scheduled_at)
+
+        if not isinstance(scheduled_at, datetime):
+            raise TypeError(
+                "Schedule must be datetime or YYYY-MM-DD HH:MM string"
+            )
+
+        if scheduled_at <= datetime.now():
+            raise ValueError(
+                "Cannot schedule a task in the past."
+            )
+
+        return self.repository.updateTaskSchedule(
+            task_id,
+            scheduled_at.strftime("%Y-%m-%d %H:%M")
+        )
+
+    def rescheduleTask(self, task_id, scheduled_at):
+        return self.scheduleTask(task_id, scheduled_at)
+
+    def clearTaskSchedule(self, task_id):
+        
+        return self.repository.updateTaskSchedule(
+            task_id,
+            None
+        )
+        
+    def getScheduledTasks(self):
+        tasks = self.listTasks()
+
+        scheduled = [
+            task for task in tasks
+            if task.scheduled_at is not None
+            and task.status != "completed"
+        ]
+
+        return sorted(
+            scheduled,
+            key=lambda task: task.scheduled_at
+        )
+        
+    def getTodayScheduledTasks(self):
+        from datetime import date
+
+        today = date.today()
+
+        return [
+            task for task in self.getScheduledTasks()
+            if task.scheduled_at.date() == today
+        ]
+        
+    def getUpcomingScheduledTasks(self):
+        from datetime import datetime
+
+        now = datetime.now()
+
+        return [
+            task for task in self.getScheduledTasks()
+            if task.scheduled_at > now
+        ]
+
+    def getDueScheduledTasks(self):
+        rows = self.repository.getDueScheduledTasks()
+
+        return [
+            Task.fromRow(row)
+            for row in rows
+        ]
+
+    def getExecutedScheduledTasks(self):
+        rows = self.repository.getExecutedScheduledTasks()
+
+        return [
+            Task.fromRow(row)
+            for row in rows
+        ]

@@ -11,15 +11,20 @@ class FakeTaskService:
     def __init__(self):
 
         self.task = Task(
-            1,
-            "Learn Python",
-            "Study OOP",
-            due_date="2099-01-01",
-            created_at="2026-12-23 10:00:00",
-            updated_at="2026-12-23 10:00:00"
-        )
+    1,
+    "Learn Python",
+    "Study OOP",
+    due_date=date(2099, 1, 1),
+    created_at="2026-12-23 10:00:00",
+    updated_at="2026-12-23 10:00:00"
+    
+    
+)
 
     def addTask(self, title, description="", due_date=None):
+
+        if isinstance(due_date, str):
+            due_date = date.fromisoformat(due_date)
 
         return Task(
             2,
@@ -39,13 +44,13 @@ class FakeTaskService:
         return None
 
     def updateTask(
-        self,
-        task_id,
-        title,
-        description,
-        due_date=None,
-        clear_due_date=False
-    ):
+    self,
+    task_id,
+    title,
+    description,
+    due_date=None,
+    clear_due_date=False
+):
 
         if task_id != 1:
             return False
@@ -54,9 +59,13 @@ class FakeTaskService:
         self.task.description = description
 
         if clear_due_date:
-            self.task.updateDueDate(None)
+            self.task.due_date = None
+
         elif due_date is not None:
-            self.task.updateDueDate(due_date)
+            if isinstance(due_date, str):
+                due_date = date.fromisoformat(due_date)
+
+            self.task.due_date = due_date
 
         return True
 
@@ -71,6 +80,46 @@ class FakeTaskService:
 
     def reopenTask(self, task_id):
         return task_id == 1
+    def getTodayTasks(self):
+            return [
+                task for task in self.listTasks()
+                if task.getDeadlineStatus() == "today"
+            ]
+    
+    
+    def getUpcomingTasks(self):
+            return [
+                task for task in self.listTasks()
+                if task.getDeadlineStatus() == "upcoming"
+            ]
+    
+    
+    def getOverdueTasks(self):
+            return [
+                task for task in self.listTasks()
+                if task.isOverdue()
+            ]
+    
+    
+    def getNoDeadlineTasks(self):
+            return [
+                task for task in self.listTasks()
+                if task.due_date is None
+            ]
+    
+    
+    def getCompletedTasks(self):
+            return [
+                task for task in self.listTasks()
+                if task.status == "completed"
+            ]
+    
+    
+    def getPendingTasks(self):
+            return [
+                task for task in self.listTasks()
+                if task.status == "pending"
+            ]
 
 
 @pytest.fixture
@@ -144,3 +193,5 @@ def test_overdue_command(service):
     result = taskCommand(service, "overdue")
 
     assert result == "No overdue tasks found."
+    
+   

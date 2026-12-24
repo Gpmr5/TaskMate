@@ -1,7 +1,7 @@
 import shlex
 from services.task_service import TaskService
 
-def startCLI():
+def startCLI(scheduler=None):
     service = TaskService()
 
     print("Type 'help' for available commands.")
@@ -30,17 +30,45 @@ def startCLI():
             break
 
         elif command == "help":
-            print("Task commands:")
-            print('  task add "title" ["description"] [--due YYYY-MM-DD]')
-            print("  task list")
-            print("  task show <id>")
-            print('  task update <id> "title" "description" [--due YYYY-MM-DD]')
-            print("  task update <id> <title> <description> --no-due")
-            print("  task overdue")
-            print("  task delete <id>")
-            print("  task done <id>")
-            print("  task reopen <id>")
-            print("  exit")
+            print("Task Management:")
+            print(' task add "title" ["description"] [--due YYYY-MM-DD]')
+            print(" task list")
+            print(" task show <id>")
+            print(' task update <id> "title" "description"')
+            print(" task delete <id>")
+            print(" task done <id>")
+            print(" task reopen <id>")
+
+            print("\nDeadline Management:")
+            print(" task deadline <id> <YYYY-MM-DD>")
+            print(" task deadline clear <id>")
+
+            print("\nTask Filtering:")
+            print(" task today")
+            print(" task upcoming")
+            print(" task overdue")
+            print(" task no-deadline")
+            print(" task completed")
+            print(" task pending")
+            
+            print("\nSchedule Management:")
+            print(' task schedule <id> "YYYY-MM-DD HH:MM"')
+            print(' task reschedule <id> "YYYY-MM-DD HH:MM"')
+            print(" task schedule clear <id>")
+            
+            print("\nScheduled Task Filtering:")
+            print(" task scheduled")
+            print(" task schedule-today")
+            print(" task schedule-upcoming")
+            
+            print("\nScheduler Monitoring:")
+            print(" task schedule-due")
+            print(" task schedule-executed")
+            print(" scheduler status")
+
+            print("\nGeneral:")
+            print(" help")
+            print(" exit")
 
         elif command == "task":
             if not args:
@@ -59,6 +87,20 @@ def startCLI():
 
             except ValueError as error:
                 print(f"Error: {error}")
+                
+        elif command == "scheduler":
+            if args == ["status"]:
+                if scheduler is None:
+                    print("Scheduler is not configured.")
+
+                elif scheduler.isRunning():
+                    print("Scheduler is running.")
+
+                else:
+                    print("Scheduler is stopped.")
+
+            else:
+                print("Usage: scheduler status")
 
         else:
             print(f"Unknown command: {command}")
@@ -69,28 +111,29 @@ from utils.date_utils import formatDate
 def taskCommand(service, operation, *args):
 
     if operation == "add":
+        usage = (
+            'Usage: task add "title" '
+            '["description"] [--due YYYY-MM-DD]'
+        )
+
+        if not args:
+            raise ValueError(usage)
 
         arguments = list(args)
 
         due_date = None
 
         if "--due" in arguments:
-
             index = arguments.index("--due")
 
-            if index + 1 >= len(arguments):
-                raise ValueError(
-                    "Expected a date after --due"
-                )
+            if index != len(arguments) - 2:
+                raise ValueError(usage)
 
             due_date = arguments[index + 1]
+            arguments = arguments[:index]
 
-            del arguments[index:index + 2]
-
-        if len(arguments) not in (1, 2):
-            raise ValueError(
-                'Usage: task add "title" ["description"] [--due YYYY-MM-DD]'
-            )
+        if len(arguments) < 1 or len(arguments) > 2:
+            raise ValueError(usage)
 
         title = arguments[0]
 
@@ -121,53 +164,48 @@ def taskCommand(service, operation, *args):
         return "\n".join(str(task) for task in tasks)
 
     elif operation == "show":
-
         if len(args) != 1:
             raise ValueError("Usage: task show <id>")
 
         task_id = int(args[0])
-
         task = service.getTaskById(task_id)
 
         if task is None:
-            raise ValueError(
-                f"Task with ID {task_id} not found."
-            )
+            raise ValueError(f"Task with ID {task_id} not found.")
 
-        result = (
-            f"ID: {task.id}\n"
-            f"Title: {task.title}\n"
-            f"Description: {task.description}\n"
-            f"Status: {task.status}\n"
+        scheduled = (
+            task.scheduled_at.strftime("%Y-%m-%d %H:%M")
+            if task.scheduled_at
+            else "Not scheduled"
         )
 
-        if task.due_date is not None:
+        days = task.getDaysRemaining()
 
-            result += (
-                f"Due date: {formatDate(task.due_date)}\n"
-                f"Days remaining: {task.getDaysRemaining()}\n"
-            )
+        result = (
+            f"{task}\n"
+            f"Deadline status: {task.getDeadlineStatus()}\n"
+            f"Days remaining: {days if days is not None else 'No deadline'}\n"
+            f"Scheduled at: {scheduled}\n"
+            f"Created at: {task.created_at}\n"
+            f"Updated at: {task.updated_at}"
+        )
 
-            if task.isOverdue():
-                result += "Warning: This task is overdue.\n"
-
-        else:
-            result += "Due date: Not set\n"
-
-        result += f"Created at: {task.created_at}\n"
-        result += f"Updated at: {task.updated_at}"
+        if task.isOverdue():
+            result += "\nWarning: This task is overdue."
 
         return result
 
     elif operation == "update":
 
+        usage = (
+            'Usage: task update <id> "title" '
+            '"description" [--due YYYY-MM-DD | --no-due]'
+        )
+
         if len(args) < 3:
-            raise ValueError(
-                'Usage: task update <id> "title" "description" [--due YYYY-MM-DD | --no-due]'
-            )
+            raise ValueError(usage)
 
         task_id = int(args[0])
-
         title = args[1]
         description = args[2]
 
@@ -176,61 +214,29 @@ def taskCommand(service, operation, *args):
         due_date = None
         clear_due_date = False
 
-        if "--due" in options and "--no-due" in options:
-            raise ValueError(
-                "Use either --due or --no-due, not both."
-            )
+        if options:
 
-        if "--due" in options:
+            if options == ["--no-due"]:
+                clear_due_date = True
 
-            index = options.index("--due")
+            elif len(options) == 2 and options[0] == "--due":
+                due_date = options[1]
 
-            if index + 1 >= len(options):
-                raise ValueError(
-                    "Expected a date after --due"
-                )
-
-            due_date = options[index + 1]
-
-            if len(options) != 2:
-                raise ValueError("Invalid update options")
-
-        elif "--no-due" in options:
-
-            if len(options) != 1:
-                raise ValueError("Invalid update options")
-
-            clear_due_date = True
-
-        elif options:
-            raise ValueError("Unknown update option")
+            else:
+                raise ValueError(usage)
 
         updated = service.updateTask(
             task_id,
             title,
             description,
-            due_date,
-            clear_due_date
+            due_date=due_date,
+            clear_due_date=clear_due_date
         )
 
-        if not updated:
-            raise ValueError(
-                f"Task with ID {task_id} not found."
-            )
+        if updated:
+            return "Task updated successfully."
 
-        return "Task updated successfully."
-
-    elif operation == "overdue":
-
-        if args:
-            raise ValueError("Usage: task overdue")
-
-        tasks = service.listOverdueTasks()
-
-        if not tasks:
-            return "No overdue tasks found."
-
-        return "\n".join(str(task) for task in tasks)
+        return "Task not found."
 
     elif operation == "delete":
 
@@ -267,7 +273,169 @@ def taskCommand(service, operation, *args):
             raise ValueError("Task not found.")
 
         return "Task reopened successfully."
+    
+    elif operation == "deadline":
 
+        if len(args) == 2 and args[0] == "clear":
+            task_id = int(args[1])
+        
+            updated = service.clearTaskDeadline(task_id)
+        
+            if updated:
+                return "Task deadline cleared successfully."
+        
+            return "Task not found."
+            
+        elif len(args) == 2:
+            task_id = int(args[0])
+            due_date = args[1]
+
+            updated = service.setTaskDeadline(
+                task_id,
+                due_date
+            )
+
+            if updated:
+                return "Task deadline updated successfully."
+
+            return "Task not found."
+
+        return (
+            "Usage:\n"
+            "task deadline <id> <YYYY-MM-DD>\n"
+            "task deadline clear <id>"
+        )
+    
+    elif operation in (
+        "today",
+        "upcoming",
+        "overdue",
+        "no-deadline",
+        "completed",
+        "pending"
+    ):
+        filters = {
+            "today": service.getTodayTasks,
+            "upcoming": service.getUpcomingTasks,
+            "overdue": service.getOverdueTasks,
+            "no-deadline": service.getNoDeadlineTasks,
+            "completed": service.getCompletedTasks,
+            "pending": service.getPendingTasks
+        }
+
+        if args:
+            return f"Usage: task {operation}"
+
+        tasks = filters[operation]()
+
+        if not tasks:
+            return f"No {operation} tasks found."
+
+        return "\n".join(str(task) for task in tasks)
+    
+    elif operation == "schedule":
+
+        if len(args) == 2 and args[0] == "clear":
+            task_id = int(args[1])
+
+            updated = service.clearTaskSchedule(task_id)
+
+            if updated:
+                return "Task schedule cleared successfully."
+
+            return "Task not found."
+
+        if len(args) == 2:
+            task_id = int(args[0])
+            scheduled_at = args[1]
+
+            updated = service.scheduleTask(
+                task_id,
+                scheduled_at
+            )
+
+            if updated:
+                return "Task scheduled successfully."
+
+            return "Task not found."
+
+        return (
+            "Usage:\n"
+            'task schedule <id> "YYYY-MM-DD HH:MM"\n'
+            "task schedule clear <id>"
+        )
+        
+    elif operation == "reschedule":
+
+        if len(args) != 2:
+            return 'Usage: task reschedule <id> "YYYY-MM-DD HH:MM"'
+
+        task_id = int(args[0])
+        scheduled_at = args[1]
+
+        updated = service.rescheduleTask(
+            task_id,
+            scheduled_at
+        )
+
+        if updated:
+            return "Task rescheduled successfully."
+
+        return "Task not found."    
+    
+    elif operation in (
+        "scheduled",
+        "schedule-today",
+        "schedule-upcoming"
+    ):
+        if args:
+            return f"Usage: task {operation}"
+
+        filters = {
+            "scheduled": service.getScheduledTasks,
+            "schedule-today": service.getTodayScheduledTasks,
+            "schedule-upcoming": service.getUpcomingScheduledTasks
+        }
+
+        tasks = filters[operation]()
+
+        if not tasks:
+            return f"No {operation} tasks found."
+
+        return "\n".join(
+            f"{task} | Scheduled: "
+            f"{task.scheduled_at.strftime('%Y-%m-%d %H:%M')}"
+            for task in tasks
+        )
+    
+    elif operation == "schedule-due":
+        if args:
+            return "Usage: task schedule-due"
+
+        tasks = service.getDueScheduledTasks()
+
+        if not tasks:
+            return "No due scheduled tasks."
+
+        return "\n".join(
+            f"{task} | Scheduled: {task.scheduled_at}"
+            for task in tasks
+        )
+        
+    elif operation == "schedule-executed":
+        if args:
+            return "Usage: task schedule-executed"
+
+        tasks = service.getExecutedScheduledTasks()
+
+        if not tasks:
+            return "No executed schedules."
+
+        return "\n".join(
+            f"{task} | Scheduled: {task.scheduled_at}"
+            for task in tasks
+        )    
+            
     else:
 
         raise ValueError(

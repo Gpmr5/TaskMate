@@ -51,3 +51,27 @@ def isOverdue(deadline: date) -> bool:
     """
 
     return getDaysRemaining(deadline) < 0
+
+from datetime import datetime
+
+
+def parseDateTime(datetime_string: str) -> datetime:
+    if not isinstance(datetime_string, str):
+        raise TypeError("Datetime must be a string")
+
+    try:
+        return datetime.strptime(
+            datetime_string,
+            "%Y-%m-%d %H:%M"
+        )
+
+    except ValueError:
+        raise ValueError(
+            "Invalid datetime format. Expected YYYY-MM-DD HH:MM"
+        )
+        
+def formatDateTime(datetime_obj: datetime) -> str:
+    if not isinstance(datetime_obj, datetime):
+        raise TypeError("Expected a datetime object")
+
+    return datetime_obj.strftime("%Y-%m-%d %H:%M")
