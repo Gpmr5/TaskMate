@@ -16,5 +16,10 @@ CREATE TABLE IF NOT EXISTS tasks (
     updated_at TEXT DEFAULT NULL,
     scheduled_at TEXT DEFAULT NULL,
     schedule_executed INTEGER NOT NULL DEFAULT 0
-    CHECK (schedule_executed IN (0, 1))
+    CHECK (schedule_executed IN (0, 1)),
+    reminder_minutes INTEGER NOT NULL DEFAULT 0,
+    reminder_sent INTEGER NOT NULL DEFAULT 0
+    CHECK (reminder_sent IN (0, 1)),
+    overdue_notified INTEGER NOT NULL DEFAULT 0
+    CHECK (overdue_notified IN (0, 1))
 );

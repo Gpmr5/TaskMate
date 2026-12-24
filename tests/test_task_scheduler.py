@@ -100,3 +100,50 @@ def test_invalid_interval():
 
     except ValueError:
         pass
+
+
+def test_overdue_notification():
+    repository = Mock()
+    repository.getDueOverdueNotifications.return_value = [
+        (
+            1,
+            "Overdue task",
+            "",
+            "pending",
+            "2026-12-20",
+            "2026-12-20 10:00:00",
+            None,
+            None,
+            0,
+            0,
+            0,
+            0
+        )
+    ]
+    repository.markOverdueNotified.return_value = True
+    notifier = Mock()
+    scheduler = TaskScheduler(repository, notifier=notifier)
+
+    result = scheduler.checkOverdueTasks()
+
+    assert len(result) == 1
+    assert result[0].overdue_notified is True
+    notifier.notify.assert_called_once()
+
+
+def test_overdue_notification_duplicate_prevention():
+    repository = Mock()
+    repository.getDueOverdueNotifications.return_value = [
+        (
+            1, "Overdue task", "", "pending", "2026-12-20",
+            None, None, None, 0, 0, 0, 0
+        )
+    ]
+    repository.markOverdueNotified.return_value = False
+    notifier = Mock()
+    scheduler = TaskScheduler(repository, notifier=notifier)
+
+    result = scheduler.checkOverdueTasks()
+
+    assert result == []
+    notifier.notify.assert_not_called()

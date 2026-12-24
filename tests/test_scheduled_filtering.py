@@ -79,3 +79,37 @@ def test_completed_excluded():
     result = service.getScheduledTasks()
 
     assert 5 not in [task.id for task in result]
+
+
+def test_week_scheduled_tasks():
+    service = create_test_service()
+
+    result = service.getWeekScheduledTasks()
+
+    assert [task.id for task in result] == [2, 1]
+
+
+def test_schedule_conflict():
+    service = create_test_service()
+    target_time = service.listTasks.return_value[1].scheduled_at
+    target = service.listTasks.return_value[0]
+    target.scheduled_at = target_time
+    service.getTaskById = Mock(return_value=target)
+
+    result = service.getScheduleConflicts(1)
+
+    assert [task.id for task in result] == [2]
+
+
+def test_week_scheduled_tasks_excludes_old_and_later_tasks():
+    service = create_test_service()
+    now = datetime.now()
+    service.listTasks.return_value = [
+        Task(1, "Old", scheduled_at=now - timedelta(days=1)),
+        Task(2, "Today", scheduled_at=now),
+        Task(3, "Later", scheduled_at=now + timedelta(days=8))
+    ]
+
+    result = service.getWeekScheduledTasks()
+
+    assert [task.id for task in result] == [2]

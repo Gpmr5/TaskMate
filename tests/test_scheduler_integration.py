@@ -1,5 +1,6 @@
 import sqlite3
 from datetime import datetime, timedelta
+from unittest.mock import Mock
 
 import pytest
 
@@ -140,3 +141,13 @@ def test_execution_state_persistence(repository):
     executed = repository.getExecutedScheduledTasks()
 
     assert task_id in [row[0] for row in executed]
+
+
+def test_scheduler_desktop_notification(repository):
+    task_id = create_scheduled_task(repository, -5)
+    notifier = Mock()
+    scheduler = TaskScheduler(repository, notifier=notifier)
+
+    scheduler.checkDueTasks()
+
+    notifier.notify.assert_called_once()

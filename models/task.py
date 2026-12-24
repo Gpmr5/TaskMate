@@ -14,7 +14,10 @@ class Task:
         created_at=None,
         updated_at=None,
         scheduled_at=None,
-        schedule_executed=False
+        schedule_executed=False,
+        reminder_minutes=0,
+        reminder_sent=False,
+        overdue_notified=False
     ):
         self.id = id
         self.title = title
@@ -25,28 +28,38 @@ class Task:
         self.updated_at = updated_at
         self.scheduled_at = scheduled_at
         self.schedule_executed = bool(schedule_executed)
+        self.reminder_minutes = int(reminder_minutes or 0)
+        self.reminder_sent = bool(reminder_sent)
+        self.overdue_notified = bool(overdue_notified)
 
     @classmethod
     def fromRow(cls, row):
         if row is None:
             return None
 
+        values = list(row)
+        while len(values) < 12:
+            values.append(None)
+
         return cls(
-            id=row[0],
-            title=row[1],
-            description=row[2],
-            status=row[3],
+            id=values[0],
+            title=values[1],
+            description=values[2],
+            status=values[3],
             due_date=(
-                date.fromisoformat(row[4])
-                if row[4] else None
+                date.fromisoformat(values[4])
+                if values[4] else None
             ),
-            created_at=row[5],
-            updated_at=row[6],
+            created_at=values[5],
+            updated_at=values[6],
             scheduled_at=(
-                datetime.fromisoformat(row[7])
-                if row[7] else None
+                datetime.fromisoformat(values[7])
+                if values[7] else None
             ),
-            schedule_executed=bool(row[8])
+            schedule_executed=bool(values[8]),
+            reminder_minutes=values[9] if values[9] is not None else 0,
+            reminder_sent=bool(values[10]),
+            overdue_notified=bool(values[11])
         )
 
     def __str__(self):
@@ -60,6 +73,32 @@ class Task:
             f"[{self.id}] {self.title} "
             f"({self.status}) | Due date: {deadline}"
         )
+
+    def markCompleted(self):
+        self.status = "completed"
+
+    def reopen(self):
+        self.status = "pending"
+
+    def updateTitle(self, title):
+        self.title = title
+
+    def updateDescription(self, description):
+        self.description = description
+
+    def updateDueDate(self, due_date):
+        if due_date is None:
+            self.due_date = None
+            return
+
+        if isinstance(due_date, str):
+            self.due_date = date.fromisoformat(due_date)
+            return
+
+        if not isinstance(due_date, date):
+            raise TypeError("Due date must be a date or YYYY-MM-DD string")
+
+        self.due_date = due_date
 
     def getDaysRemaining(self):
         if self.due_date is None:

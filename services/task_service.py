@@ -106,23 +106,13 @@ class TaskService:
         updated = self.repository.updateTask(
             task_id,
             title,
-            description
+            description,
+            due_date.isoformat() if due_date is not None else None,
+            clear_due_date
         )
 
         if not updated:
             return False
-
-        if clear_due_date:
-            self.repository.updateTaskDueDate(
-                task_id,
-                None
-            )
-
-        elif due_date is not None:
-            self.repository.updateTaskDueDate(
-                task_id,
-                due_date.isoformat()
-            )
 
         return True
 
@@ -240,6 +230,18 @@ class TaskService:
             task_id,
             None
         )
+
+    def setTaskReminder(self, task_id, reminder_minutes):
+        if not isinstance(reminder_minutes, int):
+            raise TypeError("Reminder must be an integer number of minutes")
+
+        if reminder_minutes < 0:
+            raise ValueError("Reminder minutes cannot be negative")
+
+        return self.repository.setTaskReminder(
+            task_id,
+            reminder_minutes
+        )
         
     def getScheduledTasks(self):
         tasks = self.listTasks()
@@ -273,6 +275,29 @@ class TaskService:
         return [
             task for task in self.getScheduledTasks()
             if task.scheduled_at > now
+        ]
+
+    def getWeekScheduledTasks(self):
+        from datetime import timedelta
+
+        today = date.today()
+        week_end = today + timedelta(days=7)
+
+        return [
+            task for task in self.getScheduledTasks()
+            if today <= task.scheduled_at.date() <= week_end
+        ]
+
+    def getScheduleConflicts(self, task_id):
+        target = self.getTaskById(task_id)
+
+        if target is None or target.scheduled_at is None:
+            return []
+
+        return [
+            task for task in self.getScheduledTasks()
+            if task.id != target.id
+            and task.scheduled_at == target.scheduled_at
         ]
 
     def getDueScheduledTasks(self):

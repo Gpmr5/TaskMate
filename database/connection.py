@@ -45,6 +45,43 @@ def migrateDatabase(connection):
             WHERE updated_at IS NULL
         """)
 
+    if "scheduled_at" not in existing_columns:
+        cursor.execute(
+            "ALTER TABLE tasks ADD COLUMN scheduled_at TEXT DEFAULT NULL"
+        )
+
+    if "schedule_executed" not in existing_columns:
+        cursor.execute(
+            """
+            ALTER TABLE tasks
+            ADD COLUMN schedule_executed INTEGER NOT NULL DEFAULT 0
+            CHECK (schedule_executed IN (0, 1))
+            """
+        )
+
+    if "reminder_minutes" not in existing_columns:
+        cursor.execute(
+            "ALTER TABLE tasks ADD COLUMN reminder_minutes INTEGER NOT NULL DEFAULT 0"
+        )
+
+    if "reminder_sent" not in existing_columns:
+        cursor.execute(
+            """
+            ALTER TABLE tasks
+            ADD COLUMN reminder_sent INTEGER NOT NULL DEFAULT 0
+            CHECK (reminder_sent IN (0, 1))
+            """
+        )
+
+    if "overdue_notified" not in existing_columns:
+        cursor.execute(
+            """
+            ALTER TABLE tasks
+            ADD COLUMN overdue_notified INTEGER NOT NULL DEFAULT 0
+            CHECK (overdue_notified IN (0, 1))
+            """
+        )
+
 
 def initializeDatabase():
     schema_file = PROJECT_ROOT / "database" / "schema.sql"
@@ -78,6 +115,29 @@ def initializeDatabase():
                     CHECK (schedule_executed IN (0, 1))
                     """
                 )
+        if "reminder_minutes" not in columns:
+            connection.execute(
+                """
+                ALTER TABLE tasks
+                ADD COLUMN reminder_minutes INTEGER NOT NULL DEFAULT 0
+                """
+            )
+        if "reminder_sent" not in columns:
+            connection.execute(
+                """
+                ALTER TABLE tasks
+                ADD COLUMN reminder_sent INTEGER NOT NULL DEFAULT 0
+                CHECK (reminder_sent IN (0, 1))
+                """
+            )
+        if "overdue_notified" not in columns:
+            connection.execute(
+                """
+                ALTER TABLE tasks
+                ADD COLUMN overdue_notified INTEGER NOT NULL DEFAULT 0
+                CHECK (overdue_notified IN (0, 1))
+                """
+            )
 
         connection.commit()
 

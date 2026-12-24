@@ -1,5 +1,12 @@
 import shlex
+import logging
+import sqlite3
+
 from services.task_service import TaskService
+from core.exceptions import TaskMateError
+
+
+logger = logging.getLogger(__name__)
 
 def startCLI(scheduler=None):
     service = TaskService()
@@ -18,6 +25,10 @@ def startCLI(scheduler=None):
         except (EOFError, KeyboardInterrupt):
             print("\nGoodbye!")
             break
+        except sqlite3.Error as error:
+            logger.exception("Database input could not be parsed")
+            print(f"Error: Database operation failed: {error}")
+            continue
 
         if not parts:
             continue
@@ -55,11 +66,15 @@ def startCLI(scheduler=None):
             print(' task schedule <id> "YYYY-MM-DD HH:MM"')
             print(' task reschedule <id> "YYYY-MM-DD HH:MM"')
             print(" task schedule clear <id>")
+            print(" task reminder <id> <minutes>")
+            print(" task reminder clear <id>")
             
             print("\nScheduled Task Filtering:")
             print(" task scheduled")
             print(" task schedule-today")
             print(" task schedule-upcoming")
+            print(" task schedule-week")
+            print(" task schedule-conflicts <id>")
             
             print("\nScheduler Monitoring:")
             print(" task schedule-due")
@@ -87,6 +102,13 @@ def startCLI(scheduler=None):
 
             except ValueError as error:
                 print(f"Error: {error}")
+            except TypeError as error:
+                print(f"Error: {error}")
+            except TaskMateError as error:
+                print(f"Error: {error}")
+            except sqlite3.Error:
+                logger.exception("Database operation failed")
+                print("Error: Database operation failed.")
                 
         elif command == "scheduler":
             if args == ["status"]:
@@ -382,11 +404,34 @@ def taskCommand(service, operation, *args):
             return "Task rescheduled successfully."
 
         return "Task not found."    
+
+    elif operation == "reminder":
+        if len(args) == 2 and args[0].lower() == "clear":
+            task_id = int(args[1])
+            updated = service.setTaskReminder(task_id, 0)
+
+            if updated:
+                return "Task reminder cleared successfully."
+
+            return "Task not found."
+
+        if len(args) != 2:
+            return "Usage:\ntask reminder <id> <minutes>\ntask reminder clear <id>"
+
+        task_id = int(args[0])
+        reminder_minutes = int(args[1])
+        updated = service.setTaskReminder(task_id, reminder_minutes)
+
+        if updated:
+            return "Task reminder set successfully."
+
+        return "Task not found."
     
     elif operation in (
         "scheduled",
         "schedule-today",
-        "schedule-upcoming"
+        "schedule-upcoming",
+        "schedule-week"
     ):
         if args:
             return f"Usage: task {operation}"
@@ -394,13 +439,29 @@ def taskCommand(service, operation, *args):
         filters = {
             "scheduled": service.getScheduledTasks,
             "schedule-today": service.getTodayScheduledTasks,
-            "schedule-upcoming": service.getUpcomingScheduledTasks
+            "schedule-upcoming": service.getUpcomingScheduledTasks,
+            "schedule-week": service.getWeekScheduledTasks
         }
 
         tasks = filters[operation]()
 
         if not tasks:
             return f"No {operation} tasks found."
+
+        return "\n".join(
+            f"{task} | Scheduled: "
+            f"{task.scheduled_at.strftime('%Y-%m-%d %H:%M')}"
+            for task in tasks
+        )
+
+    elif operation == "schedule-conflicts":
+        if len(args) != 1:
+            return "Usage: task schedule-conflicts <id>"
+
+        tasks = service.getScheduleConflicts(int(args[0]))
+
+        if not tasks:
+            return "No schedule conflicts found."
 
         return "\n".join(
             f"{task} | Scheduled: "
